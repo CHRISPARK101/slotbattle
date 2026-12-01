@@ -1588,6 +1588,10 @@
     .stone-list .stone { position: relative; padding-right: 30px; } .stone-list .stone-rr { position: absolute; right: 4px; top: 4px; width: 24px; height: 22px; border-radius: 7px; border: 1px solid rgba(196,181,253,.4); background: #221d3f; font-size: 11px; display: flex; align-items: center; justify-content: center; }
 
     .hof-tabs.hof-one { justify-content: center; padding: 6px 0 2px; color: #fde68a; font-weight: 800; font-size: 13px; }
+
+    .lb-cont { display: block; width: 100%; margin: 0 0 10px; padding: 11px 12px; border-radius: 14px; border: 1px solid #fbbf24; background: linear-gradient(180deg, #fde68a, #f59e0b); color: #1f1300; font-weight: 900; font-size: 16px; letter-spacing: .5px; cursor: pointer; box-shadow: 0 4px 14px rgba(245,158,11,.35); }
+    .lb-cont[hidden], .lb-rate[hidden], .ff-btn[hidden] { display: none; }
+    .lb-cont small { display: block; font-size: 11.5px; font-weight: 700; letter-spacing: 0; opacity: .8; margin-top: 2px; }
 </style>
   <style>
     /* ========== 컷신 (오프닝 · 엔딩) — 그림·영상은 게임 파일 옆 cutscenes 폴더에서 불러옴 ========== */
@@ -1937,6 +1941,7 @@
       <div class="lb-page">
         <div class="lb-head"><button type="button" class="lb-back" id="lbBack">‹ 메인</button><div class="lb-title">STAGE SELECT</div><button type="button" class="lb-opt" id="lbOpt" aria-label="옵션">⚙️</button></div>
         <p id="lbText"></p>
+        <button type="button" class="lb-cont" id="lbCont" hidden>▶ CONTINUE</button>
         <button type="button" class="lb-upg" id="lbUpg">🔮 영구 업그레이드</button>
         <button type="button" class="lb-upg lb-rate" id="lbRate" hidden></button>
         <div class="lb-diff" id="lbDiff"></div>
@@ -4413,7 +4418,7 @@
       if (promoQ.length) promoFlow(promoQ.shift());
     }
     let promoQ = [];
-    let absTapT = 0;
+    let absTapT = 0, absWait = 0;
     let mgBusy = 0;
     const choiceOpen = () => { const c = document.getElementById('absorbChoice'); return !!(c && c.classList.contains('show')); };
     function mergeFx(food, keep) { // 재료는 제자리에 남아 있다가(전직 루트를 고르는 중이면 고른 뒤) 대상에게 빨려 들어감
@@ -4465,8 +4470,9 @@
     function absBtnTap() {
       if (G.phase !== 'prep') return;
       const now = performance.now();
-      if (now - absTapT < 420) { absTapT = 0; absAutoFx(); return; } // 빠르게 두 번 → 빛이 번진 뒤 자동 흡수
-      absTapT = now; setAbsorbMode(!absorbMode); if (absorbMode) SFX.draft();
+      if (absWait && now - absTapT < 380) { clearTimeout(absWait); absWait = 0; absTapT = 0; absAutoFx(); return; } // 빠르게 두 번 → 켜고 끄지 않고 바로 자동 흡수
+      absTapT = now; clearTimeout(absWait); // 한 번 탭: 두 번째 탭이 안 오면 그때 켜기/끄기
+      absWait = setTimeout(() => { absWait = 0; if (G.phase !== 'prep') return; setAbsorbMode(!absorbMode); if (absorbMode) SFX.draft(); }, 330);
     }
     // ===== 전직 변신 연출 (필드에서 먼저 변신 → 카드. 동시에 여러 명이면 카드 하나에 모아서) =====
     const xfKey = u => u.sub ? u.sub + (starOf(u) >= 3 ? 3 : 2) : '';
@@ -5360,7 +5366,8 @@
       let t = near;
       if (!isMeleeA(u)) { const inR = P.filter(e => wd(u, e) <= reach(u)); if (inR.length) t = inR.reduce((b, e) => (e.hp / e.maxHp < b.hp / b.maxHp ? e : b), inR[0]); }
       if (wd(u, t) <= reach(u) + (t.boss ? 4 : 0)) return t;
-      if (!(u.petr > 0) && !(u.fz > 0)) stepToward(u, t.bx, t.by, MOVE_ALLY * (u.slow > 0 ? 0.55 : 1), dt); // 제한선 없이 적에게 돌진
+      if (!G.allyGo) { const fr = arrived.reduce((m, e) => Math.min(m, e.bx), 100); if (fr <= 64 || (G.fT || 0) > 4) G.allyGo = true; else { u.face = 1; return null; } } // 적이 다가올 때까지 제자리 대기
+      if (!(u.petr > 0) && !(u.fz > 0)) stepToward(u, t.bx, t.by, MOVE_ALLY * (u.slow > 0 ? 0.55 : 1), dt); // 적에게 돌진
       return null;
     }
     function foeEngage(e, st, pool, dt) { // 사거리 안의 아군(또는 'base')을 반환, 아니면 이동하고 null
@@ -7863,7 +7870,7 @@
       if (has('fateUnlock') && G.wave % 3 === 0) stoneGive(G.wave % 5 === 0 ? 'AB' : null, '');
     }
     function upxFightStart() {
-      reapplyAll(); // 결사 인원 · 보스 웨이브(모래시계) 반영
+      G.allyGo = false; G.fT = 0; reapplyAll(); // 결사 인원 · 보스 웨이브(모래시계) 반영
       const cm = iLv('q_cursedMushroom'); if (cm) { G.enemies.forEach(e => { e.hp = Math.max(1, e.hp - e.maxHp * 0.04 * cm * (e.boss ? 0.5 : 1)); }); setTimeout(() => invFire('item', 'q_cursedMushroom'), 400); }
     }
     function upxFacTag() {
@@ -7888,7 +7895,7 @@
       const ru = UPX.rate().filter(id => avail.some(c => c.id === id) && !out.some(c => c.id === id));
       ru.forEach(id => { if (Math.random() < 0.35 && out.length) { const k = out.length > 1 ? 1 + Math.floor(Math.random() * (out.length - 1)) : 0; out[k] = avail.find(c => c.id === id); } });
     }
-    function upxTick() { const n = G.stage < 0 && has('haste') ? (G.ff || 1) : 1; for (let i = 0; i < n; i++) { if (i && G.phase !== 'fight') break; tick(); } }
+    function upxTick() { const n = G.stage < 0 && has('haste') ? (G.ff || 1) : 1; for (let i = 0; i < n; i++) { if (i && G.phase !== 'fight') break; if (!G.ciPause && !G.paused) G.fT = (G.fT || 0) + 0.1; tick(); } }
     function upxGrowth(u, done) {
       if (starOf(u) < 3 || !has('growth') || u.grown) return false;
       const pool = Object.keys(TRX).filter(k => k !== u.tr).sort(() => Math.random() - 0.5).slice(0, 3);
@@ -8747,8 +8754,8 @@
       function label(g) { const st = g.stage >= 0 ? STAGES[g.stage] : null; return (st ? `${st.ic} ${st.n} · ${DIFFS[g.diff].n}` : '♾️ 무한 모드') + ` · Wave ${g.wave}`; }
       function refresh() { // 메인 화면: 저장된 판이 있으면 큰 CONTINUE 버튼, PLAY는 작게
         const d = get(), c = $('tCont'), p = $('tPlay'); if (!c || !p) return;
-        c.hidden = !d; p.classList.toggle('t-play', !d); p.classList.toggle('t-opt', !!d); c.parentElement.classList.toggle('has-cont', !!d);
-        if (d) $('tContInfo').textContent = label(d.g);
+        c.hidden = true; p.classList.add('t-play'); p.classList.remove('t-opt'); c.parentElement.classList.remove('has-cont'); // 메인 화면은 PLAY 하나 → 이어하기는 스테이지 선택 화면에서
+        const lc = $('lbCont'); if (lc) { lc.hidden = !d; if (d) lc.innerHTML = `▶ CONTINUE<small>${label(d.g)}</small>`; }
       }
       function resume() {
         const d = get(); if (!d) return false; const g = d.g;
@@ -8787,6 +8794,7 @@
         tcWait = setTimeout(() => { tcWait = 0; setPlay(!btn.classList.contains('mode-play')); try { SFX.draft(); } catch (er) {} }, 330);
       }, true);
       new MutationObserver(() => { if ($('titleScreen').classList.contains('show') && !$('titleScreen').classList.contains('leave')) setPlay(false); }).observe($('titleScreen'), { attributes: true, attributeFilter: ['class'] }); }
+    $('lbCont').addEventListener('click', () => { if (CS.on) return; try { SET.vib && navigator.vibrate && navigator.vibrate(20); } catch (e) {} if (!RUN.resume()) { $('lbCont').hidden = true; renderLobby(); } });
     // ========== 게임 중 메뉴 (일시정지) ==========
     const PAUSE = (() => {
       const el = $('pauseMenu'); let ask = null;
