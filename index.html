@@ -4896,7 +4896,7 @@
       // 자유 배치: 유닛별 좌표 (fx: 0=뒤~100=앞, fy: 세로)
       let style = '';
       if (cls === 'ally' && a.fx != null) {
-        { const fy = a.fy != null ? a.fy : 40, sc = (0.8 + fy * 0.004) * (a.big > 0 ? 1.35 : 1); style = `style="position:absolute;left:${a.fx}%;top:${fy}%;transform:translate(-50%,-50%) scale(${sc.toFixed(3)});z-index:${2 + Math.round(fy)}"`; }
+        { const fy = a.fy != null ? a.fy : 40, sc = (0.8 + fy * 0.004) * (a.big > 0 ? 1.35 : 1) * unitZoom(); style = `style="position:absolute;left:${a.fx}%;top:${fy}%;transform:translate(-50%,-50%) scale(${sc.toFixed(3)});z-index:${2 + Math.round(fy)}"`; }
       } else if (cls === 'foe' && a.kbT > 0) {
         style = `style="transform:translate(${a.kb || 0}px,${a.kb < 0 ? a.kb : 0}px);transition:transform .15s"`;
       }
@@ -4926,7 +4926,7 @@
       const hint = G.phase === 'prep' && G.units.length
         ? '<div class="field-pos-label">자유 배치 · 오른쪽=전방 · 💗 흡수를 켜고 유닛 위에 놓으면 흡수</div>'
         : '';
-      const benchActors = G.bench.map((u, j) => { if (u.fx == null || u.fy == null) Object.assign(u, freeSpot(!!u.melee)); const sc = 0.8 + u.fy * 0.004; // 한도 초과 유닛: 전장 빈자리에 서서 흡수를 기다림
+      const benchActors = G.bench.map((u, j) => { if (u.fx == null || u.fy == null) Object.assign(u, freeSpot(!!u.melee)); const sc = (0.8 + u.fy * 0.004) * unitZoom(); // 한도 초과 유닛: 전장 빈자리에 서서 흡수를 기다림
         return `<div class="actor ally bench-actor over${u.adv ? ' advfx' : ''}${u.leg ? ' legfx' : ''}" data-i="${100 + j}" style="position:absolute;left:${u.fx}%;top:${u.fy}%;transform:translate(-50%,-50%) scale(${sc.toFixed(3)});z-index:${2 + Math.round(u.fy)}"><div class="${icoCls(u)}">${icoHtml(u)}</div>${allyTag(u)}<div class="bench-tag">초과 · 흡수</div></div>`; }).join('')
       const fighting = G.phase === 'fight' || (G.retT && performance.now() < G.retT);
       if (!$('bfLayer')) field.innerHTML = '<canvas class="bgw-canvas" id="bgw"></canvas><div class="ally-side drop-zone" id="allyField" data-formation="1"></div><div class="enemy-side" id="enemyField"></div><div class="bf-layer" id="bfLayer"></div><canvas class="vfx-canvas" id="vfx"></canvas>';
@@ -5577,7 +5577,7 @@
         [s.x, s.vx] = damp(s.x, a.bx, s.vx, 0.11, dt); [s.y, s.vy] = damp(s.y, a.by, s.vy, 0.11, dt);
         if (G.camPan && a._c0 != null && !el.classList.contains('foe')) { let cs = null; try { cs = BGW.camOff(); } catch (e) {} if (cs) { s.x = a._c0 - cs.off * (0.8 + 0.004 * (a.by || 50)); s.vx = 0; } } // 카메라 이동 중: 배경과 같은 프레임에 같은 만큼
         el.style.left = s.x.toFixed(2) + '%'; el.style.top = s.y.toFixed(2) + '%'; a._dx = s.x; a._dy = s.y;
-        const foe = el.classList.contains('foe'), cav = el.dataset.fam === 'Cavalry', sc = 0.8 + s.y * 0.004;
+        const foe = el.classList.contains('foe'), cav = el.dataset.fam === 'Cavalry', sc = (0.8 + s.y * 0.004) * unitZoom();
         let gv = 0; try { gv = BGW.groundVel(); } catch (e) {} const pvx = s.vx * W / 100 + gv * W / 100 * (0.8 + 0.004 * s.y), pvy = s.vy * H / 100, spd = Math.hypot(pvx, pvy * 0.7); // 화면 속도 + 땅이 흐르는 속도 = 땅 위에서 실제로 걷는 속도 // 화면 속도 (px/초)
         const intent = now - (el._mvT || 0) < 190, moving = !G.camPan && (intent || spd > 9); // 카메라 이동 중에는 제자리에 서 있음
         s.w += ((moving ? 1 : 0) - s.w) * Math.min(1, dt / (moving ? 0.08 : 0.17)); // 걷기 ↔ 대기 섞는 비율
@@ -5751,6 +5751,7 @@
       vAdd(0.32, (ctx, p) => { const q = vfxPos(t), a = p < 0.3 ? 1 : 1 - (p - 0.3) / 0.7, L = 24 * s * Math.min(1, p * 5); vLine(ctx, [[q.x - L, q.y - L * 0.8], [q.x + L, q.y + L * 0.8]], gold, 3 * s, a); vLine(ctx, [[q.x - L, q.y + L * 0.8], [q.x + L, q.y - L * 0.8]], gold, 3 * s, a); vStar(ctx, q.x, q.y, 42 * s, gold, a, 0); });
       vBurst(c.x, c.y, 6, gold, 170 * s, 0.5, 0, 6 * s, 'star'); vStop(70);
     }
+    function unitZoom() { const n = maxUnits(); return n >= 8 ? 0.79 : n === 7 ? 0.85 : n === 6 ? 0.92 : 1; } // 5기 1.0 · 6기 0.92 · 7기 0.85 · 8기 0.79
     function renderBattleLayer() {
       const layer = $('bfLayer'); if (!layer || G.ciPause) return; // 컷인 중에는 전장을 그 자리에 멈춰 둠
       const now = performance.now(), seen = new Set();
@@ -5772,7 +5773,7 @@
         if (el.dataset.atk !== atkKind(a)) { el.dataset.atk = atkKind(a); if (MAGE_COL[a.name]) el.style.setProperty('--cast', MAGE_COL[a.name]); }
         if (a.fam && el.dataset.fam !== a.fam) el.dataset.fam = a.fam;
         if (a.attackAt && a.attackAt !== a._lastAtk) { a._lastAtk = a.attackAt; if (atkNow) attackFx(layer, a, side); }
-        const sc = (0.8 + a.by * 0.004) * (a.big > 0 ? 1.35 : 1);
+        const sc = (0.8 + a.by * 0.004) * (a.big > 0 ? 1.35 : 1) * unitZoom();
         el.style.zIndex = 2 + Math.round(a.by);
         el.style.transform = `translate(-50%,-50%) scale(${sc.toFixed(3)})`;
         el.firstChild.firstChild.style.width = Math.max(0, a.hp / a.maxHp * 100) + '%';
@@ -6501,7 +6502,7 @@
     }
     function vfxPos(a, lift) { // 전장 좌표 → 캔버스 픽셀. lift: 중심에서 위로 올릴 높이(css px, 음수면 발밑 쪽)
       if (!VFX.geo) { const c = $('vfx'), lay = $('bfLayer'); if (!c || !lay) return { x: 0, y: 0, d: 1, s: 1 }; const cr = c.getBoundingClientRect(), lr = lay.getBoundingClientRect(); VFX.geo = { ox: lr.left - cr.left, oy: lr.top - cr.top, w: lr.width, h: lr.height, d: c.width / (cr.width || 1) }; }
-      const q = VFX.geo, by = a && a.by != null ? a.by : 50, bx = a && a.bx != null ? a.bx : 50, s = q.d * (0.8 + by * 0.004) * (a && a.big > 0 ? 1.35 : 1);
+      const q = VFX.geo, by = a && a.by != null ? a.by : 50, bx = a && a.bx != null ? a.bx : 50, s = q.d * (0.8 + by * 0.004) * (a && a.big > 0 ? 1.35 : 1) * unitZoom();
       return { x: (q.ox + bx / 100 * q.w) * q.d, y: (q.oy + by / 100 * q.h) * q.d - (lift == null ? 10 : lift) * s, d: q.d, s };
     }
     const feetPos = a => vfxPos(a, -24);
