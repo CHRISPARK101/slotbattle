@@ -4557,24 +4557,28 @@
       if (TUT.noAbsorb) { battleMsg.textContent = '지금은 빈 땅에 놓아 자리만 옮겨 볼게요'; return; }
       $('absorbChoice').classList.remove('show'); pendingAbsorb = null;
       const all = () => G.units.concat(G.bench), grown = new Set(), star0 = new Map(all().map(u => [u, starOf(u)])); let n = 0, firstFood = null;
-      // 1) 같은 유닛끼리
+      const over = all().length > maxUnits(); // 한도를 넘었으면 넘친 수만큼만 흡수 (같은 유닛 전체 합치기 안 함)
+      // 1) 같은 유닛끼리 (한도 안일 때만)
       const groups = {};
       all().forEach(u => { if (u.fam !== 'Special') (groups[u.name] = groups[u.name] || []).push(u); });
-      Object.values(groups).forEach(gr => {
+      if (!over) Object.values(groups).forEach(gr => {
         if (gr.length < 2) return;
         gr.sort((a, b) => absKeep(b) - absKeep(a));
         const k = gr[0];
         gr.slice(1).forEach(f => { if (f.lock || k.lv >= MAX_LV) return; firstFood = firstFood || f; absorbOne(k, f); grown.add(k); n++; });
       });
-      const dup = n;
-      // 2) 출전 한도 초과분 정리
+      let dup = n;
+      // 2) 출전 한도 초과분 정리: 대기석(새로 들어온 +N) 유닛을 재료로, 넘친 수만큼만
       let guard = 20;
       while (all().length > maxUnits() && guard-- > 0) {
-        const foods = all().filter(u => u.fam !== 'Special' && !u.lock).sort((a, b) => absKeep(a) - absKeep(b));
-        const f = foods[0]; if (!f) break;
+        const pool = G.bench.filter(u => u.fam !== 'Special' && !u.lock), src = pool.length ? pool : all().filter(u => u.fam !== 'Special' && !u.lock);
+        const f = src.slice().sort((a, b) => absKeep(a) - absKeep(b))[0]; if (!f) break;
         const ks = all().filter(u => u !== f && u.lv < MAX_LV); if (!ks.length) break;
         const need = u => { const nx = nextStarLv(u); return nx == null ? 999 : nx - u.lv; };
-        const k = ks.sort((a, b) => need(a) - need(b) || absKeep(b) - absKeep(a))[0];
+        const onF = u => G.units.includes(u) ? 1 : 0;
+        const same = ks.filter(u => u.name === f.name).sort((a, b) => onF(b) - onF(a) || absKeep(b) - absKeep(a));
+        const k = same[0] || ks.slice().sort((a, b) => onF(b) - onF(a) || need(a) - need(b) || absKeep(b) - absKeep(a))[0];
+        if (same[0]) dup++;
         firstFood = firstFood || f; absorbOne(k, f); grown.add(k); n++;
       }
       benchFill();
@@ -5518,7 +5522,7 @@
       }
     }
     // ===== 이동 전투: 월드 좌표 bx(0=왼쪽 끝~100=오른쪽 끝), by(0=지평선 쪽~100=화면 아래) =====
-    const MOVE_ALLY = 12, MOVE_FOE = 12, RANGE_MELEE = 8, RANGE_RANGED = 28; // 이동 속도(%/초), 사거리
+    const MOVE_ALLY = 12, MOVE_FOE = 14, RANGE_MELEE = 8, RANGE_RANGED = 28; // 이동 속도(%/초), 사거리
     let allyFrac = 1; // 배치 구역 너비 / 전장 너비 (배치 구역 = 땅 전체)
     const wd = (a, b) => Math.hypot((a.bx || 0) - (b.bx || 0), ((a.by || 0) - (b.by || 0)) * 0.8);
     const isMeleeA = a => a.mn ? true : a.fam ? !!a.melee : a.role !== 'caster';
@@ -5546,7 +5550,8 @@
       bosses.forEach((e, i) => { e.bx = 114 + i * 6; e.by = 40 + i * 22; e.tg = null; });
     }
     function allyEngage(u, dt) { // 사거리 안의 적을 반환, 없으면 적 쪽으로 이동하고 null
-      const arrived = G.enemies.filter(e => e.hp > 0 && e.bx <= 94); if (!arrived.length) { const al = G.enemies.filter(e => e.hp > 0); if (G.allyGo && G.camInit && al.length && !(u.petr > 0) && !(u.fz > 0)) { const n = al.reduce((b, e) => (wd(u, e) < wd(u, b) ? e : b), al[0]); stepToward(u, Math.min(n.bx, 92), n.by, MOVE_ALLY * (u.slow > 0 ? 0.55 : 1), dt); } return null; } // 적이 화면에 들어오기 전에도 함께 돌진
+      const arrived = G.enemies.filter(e => e.hp > 0 && e.bx <= 94); if (!arrived.length) { const al = G.enemies.filter(e => e.hp > 0); if (G.allyGo && G.camInit && al.length && !al.some(e => e.bx <= 101)) { u.face = 1; return null; } // 적이 화면에 들어올 때까지 대기 → 함께 출발
+      if (G.allyGo && G.camInit && al.length && !(u.petr > 0) && !(u.fz > 0)) { const n = al.reduce((b, e) => (wd(u, e) < wd(u, b) ? e : b), al[0]); stepToward(u, Math.min(n.bx, 92), n.by, MOVE_ALLY * (u.slow > 0 ? 0.55 : 1), dt); } return null; } // 적이 화면에 들어오기 전에도 함께 돌진
       const unsh = arrived.filter(e => !(e.shT > 0)), P = unsh.length ? unsh : arrived;
       const near = P.reduce((b, e) => (wd(u, e) < wd(u, b) ? e : b), P[0]);
       let t = near;
@@ -5560,7 +5565,7 @@
       if (G.camPan && e.bx > 90) return null; // 카메라가 움직이는 동안 적은 화면 밖에서 대기
       if (e.kbT > 0 && e.kb > 0) { e.bx = Math.min(100, e.bx + e.kb * 0.12 * dt); return null; } // 밀쳐냄
       const alive = pool.filter(a => a.hp > 0 && a.bx != null);
-      const sp = MOVE_FOE * (e.boss ? 0.6 : e.role === 'swift' ? 1.2 : e.role === 'tank' ? 0.8 : 1) * (e.chill > 0 ? 1 - (e.chP || 0) : 1);
+      const sp = MOVE_FOE * (e.boss ? 0.6 : e.role === 'swift' ? 1.2 : e.role === 'tank' ? 0.8 : 1) * (e.chill > 0 ? 1 - (e.chP || 0) : 1) * (e.bx > 101 ? 3 : 1); // 화면 밖 구간은 빠르게
       if (!alive.length) { if (e.bx > 3) { stepToward(e, 0, e.by, sp, dt); return null; } return 'base'; }
       let t = e.tg && alive.includes(e.tg) ? e.tg : pickTarget(e, st, alive); e.tg = t;
       if (e.bx <= 90 && wd(e, t) <= reach(e) + (e.boss ? 3 : 0)) return t; // 화면 안쪽까지 들어온 뒤에만 공격
